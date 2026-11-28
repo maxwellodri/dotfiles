@@ -27,6 +27,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent
 PACKAGE_FILE = SCRIPT_DIR / "package_file.txt"
 PACKAGE_CACHE_SECONDS = 3600
+AFK_MIN_SECONDS = 300
 BACKOFF_SECONDS = 3600
 
 INTERVALS = {
@@ -260,6 +261,22 @@ async def poll_bluetooth(state: dict):
     state["bluetooth"] = " ".join(levels)
 
 
+async def idle_seconds() -> int | None:
+    if not shutil.which("xidle"):
+        return None
+    idle_ms = await run_cmd(["xidle", "--no-spawn"], timeout=5)
+    if idle_ms is None or not idle_ms.isdigit():
+        return None
+    return int(idle_ms) // 1000
+
+
+def cached_package_count() -> str:
+    try:
+        return PACKAGE_FILE.read_text().strip()
+    except OSError:
+        return ""
+
+
 async def refresh_packages(state: dict):
     output = await run_cmd(["sh", "-c", "checkupdates | wc -l"], timeout=300)
     if output is None:
@@ -276,6 +293,10 @@ async def poll_packages(state: dict):
     # reuse a fresh cache so restarts don't re-sync pacman databases
     if PACKAGE_FILE.is_file() and time.time() - PACKAGE_FILE.stat().st_mtime < PACKAGE_CACHE_SECONDS:
         state["packages"] = PACKAGE_FILE.read_text().strip() or "?"
+        return
+    idle = await idle_seconds()
+    if idle is not None and idle < AFK_MIN_SECONDS:
+        state.setdefault("packages", cached_package_count() or "?")
         return
     await refresh_packages(state)
 
