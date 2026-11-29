@@ -214,7 +214,6 @@ local function get_api_key()
 end
 
 local function spawn_child(extra_args)
-    local nixcfg = vim.env.NIX_CONFIG_DIR or (vim.env.SOURCE or (os.getenv("HOME") .. "/source")) .. "/nix_config"
     -- upstream pi straight from the pi profile (~/source/pi `just install`):
     -- oneshots are its domain, the fleet TUI client has no rpc mode
     local bin = (vim.env.PI_HOME or (os.getenv("HOME") .. "/.local/state/pi")) .. "/profile/bin/pi-upstream"
@@ -231,7 +230,7 @@ local function spawn_child(extra_args)
     }
     -- settings.json still needed (model thinking map); lazy MCP servers never
     -- spawn under the edit-only tool allowlist.
-    local env = vim.tbl_extend("force", vim.fn.environ(), { PI_CODING_AGENT_DIR = nixcfg .. "/pi" })
+    local env = vim.tbl_extend("force", vim.fn.environ(), { PI_CODING_AGENT_DIR = vim.env.PI_CODING_AGENT_DIR or (vim.env.SOURCE or (os.getenv("HOME") .. "/source")) .. "/pi" })
     env.PI_NVIM_ONESHOT = "1" -- gates oneshot-edit.ts (auto-discovered elsewhere)
     local key = get_api_key()
     if key then env[oneshot.env] = key end
