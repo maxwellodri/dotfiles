@@ -29,6 +29,7 @@ PACKAGE_FILE = SCRIPT_DIR / "package_file.txt"
 PACKAGE_CACHE_SECONDS = 3600
 AFK_MIN_SECONDS = 300
 BACKOFF_SECONDS = 3600
+IDLE_RECHECK_SECONDS = 60
 
 INTERVALS = {
     "cpu": 2,
@@ -96,6 +97,7 @@ async def run_cmd(args: list[str], timeout: float = 15) -> str | None:
 class PollResult(enum.Enum):
     OK = enum.auto()
     MISSING = enum.auto()
+    DEFERRED = enum.auto()
 
 
 async def run_once(poll, state: dict) -> PollResult:
@@ -119,7 +121,10 @@ def poller(interval: int):
         async def run(state: dict):
             while True:
                 result = await run_once(func, state)
-                delay = BACKOFF_SECONDS if result is PollResult.MISSING else interval
+                delay = {
+                    PollResult.MISSING: BACKOFF_SECONDS,
+                    PollResult.DEFERRED: IDLE_RECHECK_SECONDS,
+                }.get(result, interval)
                 await asyncio.sleep(delay)
 
         run.once = func
@@ -297,7 +302,7 @@ async def poll_packages(state: dict):
     idle = await idle_seconds()
     if idle is not None and idle < AFK_MIN_SECONDS:
         state.setdefault("packages", cached_package_count() or "?")
-        return
+        return PollResult.DEFERRED
     await refresh_packages(state)
 
 
