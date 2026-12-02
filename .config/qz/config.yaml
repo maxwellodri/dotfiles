@@ -79,23 +79,6 @@ projects:
           - pi
       scratch:
 
-  nix_config:
-    path: $SOURCE/nix_config
-    tmux_windows:
-      dev:
-        layout: even-horizontal
-        panes:
-          - nvim flake.nix
-          - pi
-      notes:
-        panes:
-          - nvim notes/index.md
-      scratch:
-      vibe:
-        panes:
-          - pi
-      deploy:
-
   dwm:
     path: $SOURCE/dwm
 
@@ -110,16 +93,6 @@ projects:
 
   gltf_animation-blender-plugin:
     path: $SOURCE/gltf_animation_layerer
-
-  private:
-    path: $SOURCE/private
-    tmux_windows:
-      dev:
-        layout: even-horizontal
-        panes:
-          - nvim .
-          - pi
-      scratch:
 
   "TofuBerry🍓🍇":
     path: $SOURCE/tofuberry
