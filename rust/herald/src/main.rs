@@ -2,9 +2,10 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{self, Read, Write};
 use std::path::PathBuf;
+use std::process::{ExitStatus, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tokio::io::AsyncBufReadExt;
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
 
 use chrono::{Local, TimeZone};
 use clap::{Parser, Subcommand};
@@ -15,6 +16,7 @@ use tracing_subscriber::EnvFilter;
 
 const SOCKET_PATH: &str = "/tmp/herald.sock";
 const TMUX_SESSION: &str = "herald_daemon";
+const NOTIFICATION_SOUND: &[u8] = include_bytes!("../outcome-success.oga");
 
 /// Socket path; overridable via $HERALD_SOCKET (testing, secondary instances).
 fn socket_path() -> PathBuf {
@@ -825,6 +827,24 @@ fn gen_uuid() -> String {
     )
 }
 
+async fn play_notification_sound() -> io::Result<ExitStatus> {
+    let mut child = tokio::process::Command::new("paplay")
+        .arg("--volume=49152")
+        .stdin(Stdio::piped())
+        .spawn()?;
+    let write = child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(NOTIFICATION_SOUND)
+        .await;
+    let status = child.wait().await?;
+    if status.success() {
+        write?;
+    }
+    Ok(status)
+}
+
 /// Unified handling for socket- and bus-originated notifications: tag gate,
 /// presence-gated ring, store, then fan out to the bus (socket origin only,
 /// so bus messages can never loop).
@@ -913,26 +933,9 @@ async fn deliver(
     }
     if *play_sound && i_am_active {
         tokio::spawn(async move {
-            match tokio::process::Command::new("sh")
-                .arg("-c")
-                .arg(
-                    "ffmpeg -f lavfi -i 'sine=frequency=400:duration=0.2' \
-                             -f lavfi -i 'sine=frequency=800:duration=0.2' \
-                             -f lavfi -i 'sine=frequency=400:duration=0.2' \
-                             -f lavfi -i 'sine=frequency=800:duration=0.2' \
-                             -f lavfi -i 'sine=frequency=400:duration=0.2' \
-                             -f lavfi -i 'sine=frequency=800:duration=0.2' \
-                             -f lavfi -i 'sine=frequency=400:duration=0.2' \
-                             -f lavfi -i 'sine=frequency=800:duration=0.2' \
-                             -f lavfi -i 'sine=frequency=400:duration=0.2' \
-                             -filter_complex '[0:a][1:a][2:a][3:a][4:a][5:a][6:a][7:a][8:a]concat=n=9:v=0:a=1[out]' \
-                             -map '[out]' -f s16le -ar 44100 -ac 1 - 2>/dev/null \
-                             | paplay --raw --rate=44100 --channels=1 --format=s16le --volume=131070"
-                )
-                .status()
-                .await
-            {
-                Ok(s) => info!(exit = s.code(), "paplay"),
+            match play_notification_sound().await {
+                Ok(s) if s.success() => info!(exit = s.code(), "paplay"),
+                Ok(s) => error!(%s, "paplay failed"),
                 Err(e) => error!(%e, "paplay failed"),
             }
         });
@@ -1136,7 +1139,7 @@ async fn handle_client(
     config: Arc<Config>,
     bus: Option<Bus>,
 ) -> io::Result<()> {
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::io::AsyncReadExt;
 
     let mut buf = String::new();
     let (mut reader, mut writer) = stream.into_split();
