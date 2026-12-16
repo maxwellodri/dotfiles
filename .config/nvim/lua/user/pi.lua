@@ -200,12 +200,17 @@ local function get_api_key()
             S.api_key = vim.env[oneshot.env]
             return S.api_key
         end
-        local nixcfg = vim.env.NIX_CONFIG_DIR
-            or (vim.env.SOURCE or (os.getenv("HOME") .. "/source")) .. "/nix_config"
+        local source = vim.env.SOURCE or (os.getenv("HOME") .. "/source")
+        local nixcfg = vim.env.NIX_CONFIG_DIR or source .. "/nix_config"
+        local repo = vim.env.PI_REPO
+        local vault = ((repo and repo ~= "") and repo or source .. "/pi") .. "/secrets.yaml"
+        if (not repo or repo == "") and vim.fn.filereadable(vault) ~= 1 then
+            vault = (vim.env.PI_HOME or (os.getenv("HOME") .. "/.local/state/pi")) .. "/profile/share/pi/secrets.yaml"
+        end
         local sops = nixcfg .. "/dotfiles-env-result/bin/sops"
         if vim.fn.executable(sops) ~= 1 then sops = "sops" end
         local out = vim.fn.systemlist({ sops, "-d", "--extract",
-            '["' .. oneshot.sops_key .. '"]', nixcfg .. "/secrets/secrets.yaml" })
+            '["' .. oneshot.sops_key .. '"]', vault })
         if vim.v.shell_error == 0 and out and out[1] and out[1] ~= "" then
             S.api_key = out[1]
         end
