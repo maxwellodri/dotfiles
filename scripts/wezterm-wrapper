@@ -1,0 +1,5 @@
+#!/bin/sh
+if [ "$1" = -e ]; then
+    shift
+fi
+exec wezterm start --always-new-process -- "$@"

@@ -10,7 +10,7 @@
 ################
 #exports:
 ###############
-export TERM='alacritty'
+export TERMINAL='wezterm-wrapper'
 export WEB='firefox'
 export BROWSER='firefox'
 export EMAILCLIENT='neomutt'

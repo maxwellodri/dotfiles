@@ -5,7 +5,7 @@ if [ $NPROC -eq 0 ];
 then
     if [ "$2" = "term" ];
     then
-        exec $TERM -e $1
+        exec "${TERMINAL:-wezterm-wrapper}" -e "$1"
     else
         exec $1
     fi
